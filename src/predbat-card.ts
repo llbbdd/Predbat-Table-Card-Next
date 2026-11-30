@@ -402,6 +402,7 @@ class PredbatTableCard extends HTMLElement {
   // TODO - adjust select.predbat_mode (Control Charge, Control Charge & Discharge, Demand, etc)
   // TODO - add holiday schedule - set input_number.predbat_holiday_days_left
   // TODO - does force charge work?
+  // TODO - doesn't refresh table after plan has been recalculated
   private _render(): void {
     if (this._planStatus === 'failed') {
       this._tableRenderer.renderError('Predbat plan not available');

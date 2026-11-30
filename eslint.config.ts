@@ -16,14 +16,16 @@ export default defineConfig([
         ...globals.es2021,
         ...globals.jest,
       },
-      parserOptions: {
-        project: "./tsconfig.json",
-      },
     },
   },
   ...tseslint.configs.strict,
   {
     files: ["**/*.{ts,mts,cts}"],
+    languageOptions: {
+      parserOptions: {
+        project: "./tsconfig.json",
+      },
+    },
     rules: {
       "@typescript-eslint/no-explicit-any": "error",
       "@typescript-eslint/no-unused-vars": ["error", {
@@ -82,6 +84,7 @@ export default defineConfig([
   {
     ignores: [
       "dist/",
+      "coverage/",
       "node_modules/",
       "*.js",
       "*.d.ts",

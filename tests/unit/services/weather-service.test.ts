@@ -1,5 +1,5 @@
-import { describe, it, expect } from '@jest/globals';
-import { WeatherForecastArraySchema } from '../../../src/schemas/weather';
+import { describe, it, expect, jest } from '@jest/globals';
+import { WeatherForecastArray, WeatherForecastArraySchema } from '../../../src/schemas/weather';
 import { WeatherService } from '../../../src/services/weather-service';
 
 describe('weather forecast wall-clock alignment', () => {
@@ -30,5 +30,29 @@ describe('weather forecast wall-clock alignment', () => {
     expect(weather?.size).toBe(48);
     expect(weather?.has('2026-07-01T23:00:00')).toBe(true);
     expect(weather?.has('2026-07-02T23:00:00')).toBe(true);
+  });
+});
+
+describe('empty forecast', () => {
+  const serviceWithEmptyForecast = (): WeatherService => {
+    const service = new WeatherService();
+    (service as unknown as { _forecast: WeatherForecastArray })._forecast = [];
+
+    return service;
+  };
+
+  it('treats an empty forecast as no weather instead of throwing', () => {
+    expect(serviceWithEmptyForecast().getWeatherData(2)).toBeNull();
+  });
+
+  it('warns once, not on every render', () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const service = serviceWithEmptyForecast();
+
+    service.getWeatherData(2);
+    service.getWeatherData(2);
+
+    expect(warn).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
   });
 });

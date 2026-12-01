@@ -20,9 +20,19 @@ export class WeatherService {
   private _temperatureUnit: TemperatureUnit | null = null;
   private _forecast: WeatherForecastArray | null = null;
   private _sun: Sun | null = null;
+  private _emptyForecastWarned = false;
 
   public getWeatherData(days: number): Map<string, WeatherRowData> | null {
     if (this._forecast === null) return null;
+
+    if (this._forecast.length === 0) {
+      if (!this._emptyForecastWarned) {
+        this._emptyForecastWarned = true;
+        logger.warn('Weather forecast is empty — weather columns will be hidden');
+      }
+
+      return null;
+    }
 
     const startIndex = 0;
 
@@ -89,6 +99,8 @@ export class WeatherService {
 
             this._forecast = validatedForecast;
 
+            if (validatedForecast.length > 0) this._emptyForecastWarned = false;
+
             if (this._onUpdate) this._onUpdate();
           },
           {
@@ -147,6 +159,7 @@ export class WeatherService {
     }
 
     this._forecast = null;
+    this._emptyForecastWarned = false;
   }
 
   public set connection(connection: Connection) {

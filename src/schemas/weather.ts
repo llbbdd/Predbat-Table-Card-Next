@@ -22,8 +22,12 @@ const WeatherForecastItemSchema = z.object({
   condition: WeatherConditionSchema,
   datetime: z.string().transform((str) => {
     const date = new Date(str);
-    // Return as YYYY-MM-DDTHH:MM:SS (no timezone, no milliseconds)
-    return date.toISOString().replace(/\.\d{3}Z$/, '').replace(/Z$/, '');
+
+    if (Number.isNaN(date.getTime())) throw new Error(`Invalid forecast datetime: ${str}`);
+
+    const pad = (value: number): string => String(value).padStart(2, '0');
+
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
   }),
   //wind_bearing: z.number(),
   //cloud_coverage: z.number(),

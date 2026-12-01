@@ -31,8 +31,8 @@ export class WeatherService {
     const endOfDay = firstItemDate.with({ hour: 23, minute: 0, second: 0, millisecond: 0 });
     const hoursFirstDay = Math.round(Temporal.Duration.from(firstItemDate.until(endOfDay)).total('hours'));
 
-    // Remaining days after the first day
-    const totalHours = hoursFirstDay + ((days - 1) * 24);
+    // Remaining days after the first day; +1 keeps the 23:00 slot of each full day
+    const totalHours = hoursFirstDay + 1 + ((days - 1) * 24);
     const endIndex = Math.min(startIndex + totalHours, this._forecast.length);
     const result = new Map<string, WeatherRowData>();
 

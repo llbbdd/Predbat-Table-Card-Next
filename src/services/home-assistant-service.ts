@@ -20,11 +20,13 @@ export class HomeAssistantService {
   }
 
   public get generatingPlan(): boolean {
-    return this.getState('switch.predbat_active').state === 'on';
+    return this.getStateIfPresent('switch.predbat_active')?.state === 'on';
   }
 
-  public get sun(): Sun {
-    const sunObject = this.getState('sun.sun');
+  public get sun(): Sun | null {
+    const sunObject = this.getStateIfPresent('sun.sun');
+
+    if (sunObject === undefined) return null;
 
     return {
       attributes: {
@@ -39,6 +41,10 @@ export class HomeAssistantService {
     if (this._hass.states[entityId] === undefined) throw new Error(`${entityId} is null`);
 
     return this._hass.states[entityId];
+  }
+
+  public getStateIfPresent(entityId: string): HassEntity | undefined {
+    return this._hass?.states[entityId];
   }
 
   public getAllState(): Record<string, HassEntity | undefined> {

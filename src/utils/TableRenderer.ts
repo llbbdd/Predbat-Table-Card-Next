@@ -303,9 +303,11 @@ export class TableRenderer {
                 else {
                   const tempEntity = this._getState(forceEntity.entityName);
 
-                  const settings = getArrayForEntityForceStates(tempEntity)
-                    .map((s) => s.trim())
-                    .filter(Boolean);
+                  const settings = tempEntity === undefined
+                    ? []
+                    : getArrayForEntityForceStates(tempEntity)
+                      .map((s) => s.trim())
+                      .filter(Boolean);
 
                   isActive = key === 'soc'
                     ? settings.some((entry) => entry.startsWith(`${friendlyTimeValue}=`))
@@ -457,7 +459,10 @@ export class TableRenderer {
   }
 
   private _isIboostSlotActive(friendlyTimeValue: string): boolean {
-    const slotsState = this._getState(iBoostSlotsEntity).state;
+    const slotsState = this._getState(iBoostSlotsEntity)?.state;
+
+    if (slotsState === undefined) return false;
+
     const slots = slotsState
       .replace(/^\+/, '')
       .split(',')
@@ -514,9 +519,11 @@ export class TableRenderer {
     else {
       const tempEntity = this._getState(entityObject.entityName);
 
-      const settings = getArrayForEntityForceStates(tempEntity)
-        .map((s) => s.trim())
-        .filter(Boolean);
+      const settings = tempEntity === undefined
+        ? []
+        : getArrayForEntityForceStates(tempEntity)
+          .map((s) => s.trim())
+          .filter(Boolean);
 
       isActive = key === 'soc'
         ? settings.some((entry) => entry.startsWith(`${timeForSelectOverride}=`))
@@ -554,6 +561,9 @@ export class TableRenderer {
         if (this._callSelectOptionService === null) throw new Error('this._callSelectOptionService is null');
 
         const tempEntity = this._getState(entityName);
+
+        if (tempEntity === undefined) return;
+
         const currentSettings = getArrayForEntityForceStates(tempEntity)
           .map((s) => s.trim())
           .filter(Boolean);
@@ -572,8 +582,7 @@ export class TableRenderer {
         else {
           this._closePopupIfOpen(fromPopup);
           const inputEntity = 'input_number.predbat_manual_soc_value';
-          const entityState = this._getState(inputEntity);
-          const socValue = entityState.state;
+          const socValue = this._getState(inputEntity)?.state ?? '0';
           this._createPopUpForSoCOverride(socValue, entityName, timeForSelectOverride);
         }
       });
@@ -588,6 +597,9 @@ export class TableRenderer {
         if (this._callSelectOptionService === null) throw new Error('this._callSelectOptionService is null');
 
         const tempEntity = this._getState(entityName);
+
+        if (tempEntity === undefined) return;
+
         const currentSettings = getArrayForEntityForceStates(tempEntity);
         const isActive = currentSettings.includes(timeForSelectOverride);
 
@@ -626,6 +638,9 @@ export class TableRenderer {
     if (this._callSelectOptionService === null) throw new Error('this._callSelectOptionService is null');
 
     const tempEntity = this._getState(iBoostSlotsEntity);
+
+    if (tempEntity === undefined) return;
+
     const currentSlots = tempEntity.state
       .replace(/^\+/, '')
       .split(',')
@@ -683,7 +698,7 @@ export class TableRenderer {
 
         await this._callInputNumberSetService('input_number.predbat_manual_soc_value', formattedValue);
 
-        const existingEntries = this._getState(entityName).state
+        const existingEntries = (this._getState(entityName)?.state ?? '')
           .replace(/^\+/, '')
           .split(',')
           .map((entry: string) => entry.trim())
@@ -745,6 +760,9 @@ export class TableRenderer {
 
     for (const forceEntity of forceEntityObjects) {
       const tempHassEntity = this._getState(forceEntity.entityName);
+
+      if (tempHassEntity === undefined) continue;
+
       const allowedOptions = tempHassEntity.attributes.options;
 
       if (timeForSelectOverride !== null && allowedOptions.includes(timeForSelectOverride)) {
@@ -797,14 +815,8 @@ export class TableRenderer {
     return { overlay, closeModal };
   }
 
-  private _getState(entityId: string): HassEntity {
-    if (this._state === null) throw new Error('this._state is null');
-
-    const tempEntity = this._state[entityId];
-
-    if (tempEntity === undefined) throw new Error(`this._state["${entityId}"] is undefined`);
-
-    return tempEntity;
+  private _getState(entityId: string): HassEntity | undefined {
+    return this._state?.[entityId];
   }
 
   private _equalizeColumnWidths(container: HTMLElement, columnGroup: string[]): void {

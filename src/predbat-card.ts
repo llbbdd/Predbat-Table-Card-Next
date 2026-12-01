@@ -31,6 +31,7 @@ class PredbatTableCard extends HTMLElement {
   private _lastPlanUpdated: string | null = null;
   private _initialisingRestApi = false;
   private _pruneInProgress = false;
+  private readonly _warnedEntities = new Set<string>();
 
   // reactive data
   private _reactiveDataState: { overrides: string | null, generatingPlan: boolean, carCharging: 'on' | 'off' | undefined } = {
@@ -67,7 +68,16 @@ class PredbatTableCard extends HTMLElement {
     this._haService.hass = hass;
     this._weatherService.connection = hass.connection;
 
-    if (this._configManager.weatherEntity !== undefined) this._weatherService.temperatureUnit = this._haService.getState(this._configManager.weatherEntity).attributes;
+    if (this._configManager.weatherEntity !== undefined) {
+      const weatherEntity = this._haService.getStateIfPresent(this._configManager.weatherEntity);
+
+      if (weatherEntity === undefined) {
+        this._warnMissingEntity(this._configManager.weatherEntity);
+      }
+      else {
+        this._weatherService.temperatureUnit = weatherEntity.attributes;
+      }
+    }
 
     this._weatherService.sun = this._haService.sun;
 
@@ -433,14 +443,23 @@ class PredbatTableCard extends HTMLElement {
     );
   }
 
+  private _warnMissingEntity(entityId: string): void {
+    if (this._warnedEntities.has(entityId)) return;
+
+    this._warnedEntities.add(entityId);
+    logger.warn(`Entity "${entityId}" is not available — its column will be empty`);
+  }
+
   private _getOverrideStateString(): string {
     const overrideEntities = this._haService.getOverrideEntities();
 
     return overrideEntities.map(entity => {
       const isIboost = entity.entityName.endsWith('_load_adjust');
       const entityId = isIboost ? 'input_text.iboost_forced_slots' : entity.entityName;
-      const state = this._haService.getState(entityId);
-      return `${entityId}:${state.state || 'null'}`;
+      const state = this._haService.getStateIfPresent(entityId);
+      const stateValue = state?.state;
+
+      return `${entityId}:${stateValue !== undefined && stateValue.length > 0 ? stateValue : 'null'}`;
     }).join('|');
   }
 }

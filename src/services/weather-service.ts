@@ -136,7 +136,7 @@ export class WeatherService {
     }
   }
 
-  public set sun(sun: Sun) {
+  public set sun(sun: Sun | null) {
     this._sun = sun;
   }
 

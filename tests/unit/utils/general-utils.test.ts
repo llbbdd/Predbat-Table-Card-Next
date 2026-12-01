@@ -11,7 +11,9 @@ describe('general-utils', () => {
         ['2024-01-15T09:00:00-01:00', 'Mon 10:00'],
         ['2024-01-15T14:30:00+01:00', 'Mon 13:30'],
         ['2024-01-16T00:00:00Z', 'Tue 00:00'],
-        ['2024-01-17T23:59:00Z', 'Wed 23:59']
+        ['2024-01-17T23:59:00Z', 'Wed 23:59'],
+        ['2026-07-01T13:00:00', 'Wed 13:00'],
+        ['2026-01-15T09:00:00', 'Thu 09:00']
       ])('should convert "%s" to "%s"', (input, expected) => {
         expect(convertTimeStampToFriendly(input)).toBe(expected);
       });

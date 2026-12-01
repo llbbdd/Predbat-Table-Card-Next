@@ -6,7 +6,8 @@ const weekdayFormatter = new Intl.DateTimeFormat('en-GB', {
   weekday: 'short',
   hour: '2-digit',
   minute: '2-digit',
-  hourCycle: 'h23'
+  hourCycle: 'h23',
+  timeZone: 'UTC'
 });
 
 export function convertTimeStampToFriendly(dateString: string): string {

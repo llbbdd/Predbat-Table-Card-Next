@@ -3,7 +3,7 @@ import { Sun, TemperatureUnit } from '../types/home-assistant';
 import { ForecastSubscriptionError } from '../utils/ForecastSubscriptionError';
 import { maxWeatherSubscriptionRetries, white } from '../constants';
 import { getColourFromScale } from '../utils/general-utils';
-import { WeatherAttributesSchema, WeatherForecastArray, WeatherForecastArraySchema } from '../schemas/weather';
+import { parseWeatherForecastItems, WeatherAttributesSchema, WeatherForecastArray } from '../schemas/weather';
 import { logger } from '../utils/logger';
 import { Temporal } from '@js-temporal/polyfill';
 
@@ -21,6 +21,7 @@ export class WeatherService {
   private _forecast: WeatherForecastArray | null = null;
   private _sun: Sun | null = null;
   private _emptyForecastWarned = false;
+  private readonly _reportedForecastErrors = new Set<string>();
   private _subscribedEntityId: string | null = null;
   private _pendingEntityId: string | null = null;
   private _pendingSubscription: Promise<void> | null = null;
@@ -130,6 +131,7 @@ export class WeatherService {
     this._subscribedEntityId = null;
     this._forecast = null;
     this._emptyForecastWarned = false;
+    this._reportedForecastErrors.clear();
 
     if (unsubscribeWeather === null) return Promise.resolve();
 
@@ -142,6 +144,51 @@ export class WeatherService {
     });
 
     return release;
+  }
+
+  private _parseForecastPayload(event: unknown): WeatherForecastArray | null {
+    if (event === null || typeof event !== 'object') {
+      return this._rejectForecast('Weather forecast payload is missing — keeping the previous forecast');
+    }
+
+    const forecast = (event as { forecast?: unknown }).forecast;
+
+    if (forecast === null || forecast === undefined) {
+      return this._rejectForecast('Weather forecast is null — keeping the previous forecast');
+    }
+
+    if (!Array.isArray(forecast)) {
+      return this._rejectForecast('Weather forecast payload is malformed — keeping the previous forecast');
+    }
+
+    if (forecast.length === 0) {
+      this._reportedForecastErrors.clear();
+
+      return [];
+    }
+
+    const { forecast: validatedForecast, rejectedItems } = parseWeatherForecastItems(forecast);
+
+    if (validatedForecast.length === 0) {
+      return this._rejectForecast('Weather forecast contained no usable items — keeping the previous forecast');
+    }
+
+    if (rejectedItems > 0) {
+      logger.warn(`Ignoring ${rejectedItems} malformed weather forecast item(s)`);
+    }
+
+    this._reportedForecastErrors.clear();
+
+    return validatedForecast;
+  }
+
+  private _rejectForecast(message: string): null {
+    if (!this._reportedForecastErrors.has(message)) {
+      this._reportedForecastErrors.add(message);
+      logger.warn(message);
+    }
+
+    return null;
   }
 
   private async _safeUnsubscribe(
@@ -182,16 +229,23 @@ export class WeatherService {
 
     try {
       const unsubscribeWeather = await hassConnection.subscribeMessage(
-        (event: { forecast: unknown[]; }) => {
-          if (generation !== this._subscriptionGeneration) return;
+        (event: unknown) => {
+          try {
+            if (generation !== this._subscriptionGeneration) return;
 
-          const validatedForecast = WeatherForecastArraySchema.parse(event.forecast);
+            const validatedForecast = this._parseForecastPayload(event);
 
-          this._forecast = validatedForecast;
+            if (validatedForecast === null) return;
 
-          if (validatedForecast.length > 0) this._emptyForecastWarned = false;
+            this._forecast = validatedForecast;
 
-          if (this._onUpdate) this._onUpdate();
+            if (validatedForecast.length > 0) this._emptyForecastWarned = false;
+
+            if (this._onUpdate) this._onUpdate();
+          }
+          catch (error) {
+            logger.warn('Failed to process weather forecast update — continuing', error);
+          }
         },
         {
           type: 'weather/subscribe_forecast',

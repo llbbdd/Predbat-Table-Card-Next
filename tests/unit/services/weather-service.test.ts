@@ -1,6 +1,6 @@
 import { describe, it, expect, jest } from '@jest/globals';
 import { WeatherForecastArray, WeatherForecastArraySchema } from '../../../src/schemas/weather';
-import { WeatherService } from '../../../src/services/weather-service';
+import { WeatherService, WeatherRowData } from '../../../src/services/weather-service';
 
 describe('weather forecast wall-clock alignment', () => {
   it('turns a forecast instant into the local wall-clock key', () => {
@@ -54,5 +54,48 @@ describe('empty forecast', () => {
 
     expect(warn).toHaveBeenCalledTimes(1);
     warn.mockRestore();
+  });
+});
+
+describe('rain column', () => {
+  const NOON = '2026-07-01T12:00:00';
+
+  const rainCell = (items: unknown[]): WeatherRowData['rain-column'] | undefined => {
+    const service = new WeatherService();
+    (service as unknown as { _forecast: WeatherForecastArray })._forecast = WeatherForecastArraySchema.parse(items);
+
+    return service.getWeatherData(1)?.get(NOON)?.['rain-column'];
+  };
+
+  it('uses the precipitation probability, not the millimetres', () => {
+    const cell = rainCell([
+      { condition: 'rainy', datetime: NOON, temperature: 12, precipitation: 0.4, precipitation_probability: 80 }
+    ]);
+
+    expect(cell?.value).toBe(80);
+  });
+
+  it('keeps a low probability low even when the amount is high', () => {
+    const cell = rainCell([
+      { condition: 'rainy', datetime: NOON, temperature: 12, precipitation: 5, precipitation_probability: 10 }
+    ]);
+
+    expect(cell?.value).toBe(10);
+  });
+
+  it('leaves the cell empty when no probability is reported', () => {
+    const cell = rainCell([
+      { condition: 'rainy', datetime: NOON, temperature: 12, precipitation: 0.4 }
+    ]);
+
+    expect(cell).toBeNull();
+  });
+
+  it('leaves the cell empty when the probability is explicitly null', () => {
+    const cell = rainCell([
+      { condition: 'rainy', datetime: NOON, temperature: 12, precipitation: 0.4, precipitation_probability: null }
+    ]);
+
+    expect(cell).toBeNull();
   });
 });

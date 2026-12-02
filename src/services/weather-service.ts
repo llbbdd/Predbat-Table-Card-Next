@@ -56,10 +56,14 @@ export class WeatherService {
         ? getColourFromScale(-10, 40, temp, 'redToBlue', true)
         : getColourFromScale(14, 104, temp, 'redToBlue');
 
+      const rainChance = item.precipitation_probability;
+
       result.set(this._forecast[i].datetime.toString(), {
         'weather-column': { value: this._forecast[i].condition, colour: white },
         'temp-column': { value: this._forecast[i].temperature, colour: weatherColour },
-        'rain-column': { value: this._forecast[i].precipitation, colour: white }
+        'rain-column': rainChance === undefined || rainChance === null
+          ? null
+          : { value: rainChance, colour: white }
       });
     }
 

@@ -141,6 +141,8 @@ Column order can be changed by re-ordering the YAML.
 
 Add a valid weather forecast entity using `weather_entity`, and add any combination of `weather-column`, `temp-column` or `rain-column` to the columns array. The column will be hidden until forecast data is received. For valid weather forecast entities see [Home Assistant docs](https://community.home-assistant.io/t/definitive-guide-to-weather-integrations/736419).
 
+Some weather integrations start their hourly forecast at the next full hour, so the current hour's weather cells stay empty until that hour begins. This is expected: the card only renders forecast data that exists. Choose an integration that includes the current hour if you want it filled.
+
 ## Import/Export Colour Scale
 
 By default, import and export bar colours are scaled from green (0p) to red (100p). Setting `max_import_export_value_for_colour_scale` changes the price at which the bars reach full colour. For example, setting it to 40 means a 20p price is halfway up the scale and anything above 40p shows as fully red (import) or fully green (export). This only affects the colour of the import and export bars, so bar widths, and all other columns, are unchanged.

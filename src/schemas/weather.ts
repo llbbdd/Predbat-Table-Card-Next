@@ -34,7 +34,8 @@ const WeatherForecastItemSchema = z.object({
   //uv_index: z.number(),
   temperature: z.number(),
   //wind_speed: z.number(),
-  precipitation: z.number()
+  precipitation: z.number(),
+  precipitation_probability: z.number().nullable().optional()
   //humidity: z.number()
 });
 

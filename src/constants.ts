@@ -19,6 +19,7 @@ export const columnsWithTotals: ColumnKey[] = [
   'xload-column'
 ];
 export const maxWeatherSubscriptionRetries = 10;
+export const planParseRetryDelayMs = 30000;
 export const colourRangeForPrices = { upper: 30, lower: 0 };
 export const white = 'rgb(255, 255, 255)';
 

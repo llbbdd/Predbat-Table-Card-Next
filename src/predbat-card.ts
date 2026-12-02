@@ -1,4 +1,4 @@
-import { cardHeight, githubRepo, iBoostLoadAdjustEntity, iBoostSlotsEntity, restApiPort } from './constants';
+import { cardHeight, githubRepo, iBoostLoadAdjustEntity, iBoostSlotsEntity, planParseRetryDelayMs, restApiPort } from './constants';
 import { configForm } from './schemas/configForm';
 import { HomeAssistantService } from './services/home-assistant-service';
 import { WeatherService } from './services/weather-service';
@@ -29,6 +29,13 @@ class PredbatTableCard extends HTMLElement {
   private _planStatus: PlanStatus = 'waiting';
   private _restApiAvailable = false;
   private _lastPlanUpdated: string | null = null;
+  private _connected = true;
+  private _planParseInProgress = false;
+  private _inFlightPlanUpdated: string | null = null;
+  private _pendingPlanUpdated: string | null = null;
+  private _failedPlanUpdated: string | null = null;
+  private _planRetryTimeout: ReturnType<typeof setTimeout> | null = null;
+  private readonly _reportedPlanErrors = new Set<string>();
   private _initialisingRestApi = false;
   private _pruneInProgress = false;
   private readonly _warnedEntities = new Set<string>();
@@ -116,23 +123,7 @@ class PredbatTableCard extends HTMLElement {
         }
       }
       else if (planEntityState.last_updated !== this._lastPlanUpdated) {
-        void this._handleHassPlanUpdate(planEntityState.last_updated)
-          .catch((error: unknown) => {
-            const message = error instanceof Error ? error.message : String(error);
-
-            logger.error(`_handleHassPlanUpdate failed: ${message}`, error);
-
-            if (error instanceof z.ZodError) {
-              for (const issue of error.issues) {
-                logger.error(`  ${issue.path.join('.') || '(root)'}: ${issue.message}`);
-              }
-            }
-
-            if (this._planStatus !== 'failed') {
-              this._planStatus = 'failed';
-              this._render();
-            }
-          });
+        this._requestPlanParse(planEntityState.last_updated);
       }
     }
   }
@@ -176,6 +167,8 @@ class PredbatTableCard extends HTMLElement {
 
   // * Lifecycle - Card component added to DOM
   public connectedCallback(): void {
+    this._connected = true;
+
     const cardOuterContainer = haCardElement();
 
     const tableOuterContainer = divElement('table-outer-container');
@@ -237,6 +230,8 @@ class PredbatTableCard extends HTMLElement {
 
   // * Lifecycle - Card component removed from DOM
   public async disconnectedCallback(): Promise<void> {
+    this._connected = false;
+
     if (this._weatherService.subscribed) {
       await this._weatherService.unsubscribe();
     }
@@ -251,7 +246,11 @@ class PredbatTableCard extends HTMLElement {
       this._gitHubService = null;
     }
 
+    this._clearPlanRetry();
     this._lastPlanUpdated = null;
+    this._pendingPlanUpdated = null;
+    this._failedPlanUpdated = null;
+    this._reportedPlanErrors.clear();
     this._planData = null;
   }
 
@@ -293,6 +292,8 @@ class PredbatTableCard extends HTMLElement {
         this._restApiAvailable = restApiAvailable;
 
         if (restApiAvailable) {
+          this._clearPlanRetry();
+
           this._predbatRestApiService = new PredbatRestApiService(
             restApiPort,
             this.setPlanData,
@@ -392,6 +393,104 @@ class PredbatTableCard extends HTMLElement {
     }
   }
 
+  private _requestPlanParse(lastUpdated: string): void {
+    if (!this._connected || this._restApiAvailable) return;
+    if (lastUpdated === this._lastPlanUpdated) return;
+    if (lastUpdated === this._failedPlanUpdated) return;
+
+    if (this._planParseInProgress) {
+      if (lastUpdated !== this._inFlightPlanUpdated) {
+        this._pendingPlanUpdated = lastUpdated;
+      }
+
+      return;
+    }
+
+    this._startPlanParse(lastUpdated);
+  }
+
+  private _startPlanParse(lastUpdated: string): void {
+    this._clearPlanRetry();
+
+    this._planParseInProgress = true;
+    this._inFlightPlanUpdated = lastUpdated;
+    this._pendingPlanUpdated = null;
+
+    void this._handleHassPlanUpdate(lastUpdated)
+      .catch((error: unknown) => {
+        // REST may have taken over, or the card may have been removed, while this
+        // attempt was waiting on the recorder.
+        if (!this._connected || this._restApiAvailable) return;
+
+        this._failedPlanUpdated = lastUpdated;
+        this._logPlanParseFailure(error);
+        this._schedulePlanRetry();
+
+        if (this._planStatus !== 'failed') {
+          this._planStatus = 'failed';
+          this._render();
+        }
+      })
+      .finally(() => {
+        this._planParseInProgress = false;
+        this._inFlightPlanUpdated = null;
+
+        const pendingPlanUpdated = this._pendingPlanUpdated;
+
+        this._pendingPlanUpdated = null;
+
+        if (this._connected && pendingPlanUpdated !== null) this._requestPlanParse(pendingPlanUpdated);
+      });
+  }
+
+  private _schedulePlanRetry(): void {
+    this._clearPlanRetry();
+
+    this._planRetryTimeout = setTimeout(() => {
+      this._planRetryTimeout = null;
+      this._failedPlanUpdated = null;
+
+      if (!this._connected || this._restApiAvailable) return;
+
+      const planEntityState = this._haService.getStateIfPresent(this._configManager.planEntity);
+
+      if (planEntityState === undefined) return;
+
+      this._requestPlanParse(planEntityState.last_updated);
+    }, planParseRetryDelayMs);
+  }
+
+  private _clearPlanRetry(): void {
+    if (this._planRetryTimeout === null) return;
+
+    clearTimeout(this._planRetryTimeout);
+    this._planRetryTimeout = null;
+  }
+
+  private _logPlanParseFailure(error: unknown): void {
+    const message = error instanceof Error ? error.message : String(error);
+    const issueDetails = error instanceof z.ZodError
+      ? error.issues.map((issue) => `${issue.path.join('.') || '(root)'}: ${issue.message}`)
+      : [];
+    const errorKey = issueDetails.length > 0 ? `zod:${issueDetails.join('|')}` : `error:${message}`;
+
+    if (this._reportedPlanErrors.has(errorKey)) return;
+
+    this._reportedPlanErrors.add(errorKey);
+
+    if (issueDetails.length > 0) {
+      const formattedIssues = issueDetails
+        .map((issueDetail) => `  ${issueDetail}`)
+        .join('\n');
+
+      logger.error(`_handleHassPlanUpdate failed: ${message}\n${formattedIssues}`, error);
+
+      return;
+    }
+
+    logger.error(`_handleHassPlanUpdate failed: ${message}`, error);
+  }
+
   private async _handleHassPlanUpdate(lastUpdated: string): Promise<void> {
     const planEntityId = this._configManager.planEntity;
     const planEntityState = this._haService.getState(planEntityId);
@@ -400,14 +499,15 @@ class PredbatTableCard extends HTMLElement {
 
     const iboostHistory = await this._fetchIboostHistory();
 
-    // REST may have taken over while we waited; its data is authoritative.
-    if (this._restApiAvailable) return;
+    // REST may have taken over, or the card may have been removed, while we waited.
+    if (!this._connected || this._restApiAvailable) return;
 
     const predbatData = this._haService.getPredbatData(planEntityId, iboostHistory);
 
     if (predbatData !== null) {
       this.setPlanData(predbatData);
       this._lastPlanUpdated = lastUpdated;
+      this._failedPlanUpdated = null;
 
       this._render();
     }

@@ -55,12 +55,10 @@ class PredbatTableCard extends HTMLElement {
     this._configManager.config = config;
     this._haService.dayLimit = this._configManager.dayLimit;
 
-    if (!this._weatherService.subscribed) {
-      void this._weatherService.subscribe(this._configManager.weatherEntity)
-        .catch((error) => {
-          logger.warn('Weather subscription failed — continuing without weather', error);
-        });
-    }
+    void this._weatherService.subscribe(this._configManager.weatherEntity)
+      .catch((error) => {
+        logger.warn('Weather subscription failed — continuing without weather', error);
+      });
 
     if (this._configManager.carChargeSwitch !== this._reactiveDataState.carCharging) {
       this._reactiveDataState.carCharging = this._configManager.carChargeSwitch;
@@ -241,9 +239,7 @@ class PredbatTableCard extends HTMLElement {
     this._connected = false;
     this._tableRenderer.closeModals();
 
-    if (this._weatherService.subscribed) {
-      await this._weatherService.unsubscribe();
-    }
+    await this._weatherService.unsubscribe();
 
     if (this._predbatRestApiService) {
       this._predbatRestApiService.disconnect();

@@ -21,6 +21,11 @@ export class WeatherService {
   private _forecast: WeatherForecastArray | null = null;
   private _sun: Sun | null = null;
   private _emptyForecastWarned = false;
+  private _subscribedEntityId: string | null = null;
+  private _pendingEntityId: string | null = null;
+  private _pendingSubscription: Promise<void> | null = null;
+  private _releasePromise: Promise<void> | null = null;
+  private _subscriptionGeneration = 0;
 
   public getWeatherData(days: number): Map<string, WeatherRowData> | null {
     if (this._forecast === null) return null;
@@ -70,66 +75,158 @@ export class WeatherService {
     return result;
   }
 
+  /**
+   * Keep at most one weather forecast subscription for the configured entity.
+   * Repeated calls for the same entity are coalesced; `undefined` tears down.
+   */
   public async subscribe(weatherEntityId: string | undefined): Promise<void> {
     if (weatherEntityId === undefined) {
+      await this.unsubscribe();
       logger.info('No weather forecast entity configured');
+
+      return;
     }
-    else {
-      // Prevent multiple subscription attempts
-      if (this._unsubscribeWeather) return;
 
-      // Exponential backoff because config can initialise before hass
-      let attempts = 0;
+    if (this._unsubscribeWeather !== null && this._subscribedEntityId === weatherEntityId) return;
 
-      while (this._connection === null) {
-        attempts++;
+    if (this._pendingSubscription !== null && this._pendingEntityId === weatherEntityId) {
+      await this._pendingSubscription;
 
-        const delayMs = attempts * 1000;
+      return;
+    }
 
-        if (attempts > maxWeatherSubscriptionRetries) {
-          throw new Error('throw new Error(`Failed to subscribe to forecast - connection not available after ${maxWeatherSubscriptionRetries} attempts`);');
-        }
+    const subscription = this._subscribeTo(weatherEntityId);
 
-        logger.info(`Waiting for hass connection... attempt ${attempts}/${maxWeatherSubscriptionRetries} (waiting ${delayMs}ms)`);
+    this._pendingEntityId = weatherEntityId;
+    this._pendingSubscription = subscription;
 
-        await new Promise(resolve => setTimeout(resolve, delayMs));
-      }
-
-      // Attempt weather subscription
-      try {
-        this._unsubscribeWeather = await this._connection.subscribeMessage(
-          (event: { forecast: unknown[]; }) => {
-            const validatedForecast = WeatherForecastArraySchema.parse(event.forecast);
-
-            this._forecast = validatedForecast;
-
-            if (validatedForecast.length > 0) this._emptyForecastWarned = false;
-
-            if (this._onUpdate) this._onUpdate();
-          },
-          {
-            type: 'weather/subscribe_forecast',
-            entity_id: weatherEntityId,
-            forecast_type: 'hourly'
-          }
-        );
-
-        logger.info('Weather forecast subscription successful');
-      }
-      catch (error) {
-        const forecastSubscriptionError = error as ForecastSubscriptionError;
-
-        if (forecastSubscriptionError.code !== 'invalid_format') {
-          logger.error('Failed to subscribe to forecast:', forecastSubscriptionError);
-        }
-
-        throw new Error('Failed to subscribe to forecast - Correct the entity value and refresh');
+    try {
+      await subscription;
+    }
+    finally {
+      if (this._pendingSubscription === subscription) {
+        this._pendingSubscription = null;
+        this._pendingEntityId = null;
       }
     }
   }
 
+  private async _subscribeTo(weatherEntityId: string): Promise<void> {
+    const generation = ++this._subscriptionGeneration;
+
+    await this._releaseCurrentSubscription();
+
+    if (generation !== this._subscriptionGeneration) return;
+
+    await this._createSubscription(weatherEntityId, generation);
+  }
+
+  private _releaseCurrentSubscription(): Promise<void> {
+    if (this._releasePromise !== null) return this._releasePromise;
+
+    const unsubscribeWeather = this._unsubscribeWeather;
+
+    this._unsubscribeWeather = null;
+    this._subscribedEntityId = null;
+    this._forecast = null;
+    this._emptyForecastWarned = false;
+
+    if (unsubscribeWeather === null) return Promise.resolve();
+
+    const release = this._safeUnsubscribe(unsubscribeWeather, 'Failed to unsubscribe from weather forecast — continuing');
+
+    this._releasePromise = release;
+
+    void release.finally(() => {
+      if (this._releasePromise === release) this._releasePromise = null;
+    });
+
+    return release;
+  }
+
+  private async _safeUnsubscribe(
+    unsubscribeWeather: () => Promise<void>,
+    failureMessage: string
+  ): Promise<void> {
+    try {
+      await unsubscribeWeather();
+    }
+    catch (error) {
+      logger.warn(failureMessage, error);
+    }
+  }
+
+  private async _createSubscription(weatherEntityId: string, generation: number): Promise<void> {
+    let attempts = 0;
+    const connection = (): Connection | null => this._connection;
+
+    while (connection() === null) {
+      if (generation !== this._subscriptionGeneration) return;
+
+      attempts++;
+
+      const delayMs = attempts * 1000;
+
+      if (attempts > maxWeatherSubscriptionRetries) {
+        throw new Error(`Failed to subscribe to forecast - connection not available after ${maxWeatherSubscriptionRetries} attempts`);
+      }
+
+      logger.info(`Waiting for hass connection... attempt ${attempts}/${maxWeatherSubscriptionRetries} (waiting ${delayMs}ms)`);
+
+      await new Promise(resolve => setTimeout(resolve, delayMs));
+    }
+
+    const hassConnection = connection();
+
+    if (hassConnection === null || generation !== this._subscriptionGeneration) return;
+
+    try {
+      const unsubscribeWeather = await hassConnection.subscribeMessage(
+        (event: { forecast: unknown[]; }) => {
+          if (generation !== this._subscriptionGeneration) return;
+
+          const validatedForecast = WeatherForecastArraySchema.parse(event.forecast);
+
+          this._forecast = validatedForecast;
+
+          if (validatedForecast.length > 0) this._emptyForecastWarned = false;
+
+          if (this._onUpdate) this._onUpdate();
+        },
+        {
+          type: 'weather/subscribe_forecast',
+          entity_id: weatherEntityId,
+          forecast_type: 'hourly'
+        }
+      );
+
+      if (generation !== this._subscriptionGeneration) {
+        await this._safeUnsubscribe(unsubscribeWeather, 'Failed to release superseded weather forecast subscription');
+
+        return;
+      }
+
+      this._unsubscribeWeather = unsubscribeWeather;
+      this._subscribedEntityId = weatherEntityId;
+
+      logger.info('Weather forecast subscription successful');
+    }
+    catch (error) {
+      if (generation !== this._subscriptionGeneration) return;
+
+      const forecastSubscriptionError = error as ForecastSubscriptionError;
+
+      if (forecastSubscriptionError.code !== 'invalid_format') {
+        logger.error('Failed to subscribe to forecast:', forecastSubscriptionError);
+      }
+
+      throw new Error('Failed to subscribe to forecast - Correct the entity value and refresh');
+    }
+  }
+
+  /** True while a forecast subscription is being established, is live, or is being released. */
   public get subscribed(): boolean {
-    return this._forecast !== null;
+    return this._unsubscribeWeather !== null || this._pendingSubscription !== null || this._releasePromise !== null;
   }
 
   public get temperatureUnit(): TemperatureUnit | null {
@@ -157,13 +254,11 @@ export class WeatherService {
   }
 
   public async unsubscribe(): Promise<void> {
-    if (this._unsubscribeWeather !== null) {
-      await this._unsubscribeWeather();
-      this._unsubscribeWeather = null;
-    }
+    this._subscriptionGeneration += 1;
+    this._pendingEntityId = null;
+    this._pendingSubscription = null;
 
-    this._forecast = null;
-    this._emptyForecastWarned = false;
+    await this._releaseCurrentSubscription();
   }
 
   public set connection(connection: Connection) {

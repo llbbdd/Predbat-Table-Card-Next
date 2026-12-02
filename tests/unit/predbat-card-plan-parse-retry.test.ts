@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, jest } from '@jest/globals';
 import '../../src/predbat-card';
 import { planParseRetryDelayMs } from '../../src/constants';
+import { sampleRawPlan } from './helpers/predbat-plan';
 
 type CardElement = HTMLElement & {
   setConfig(config: Record<string, unknown>): void;
@@ -16,78 +17,6 @@ const cardConstructor = (): CustomElementConstructor => {
 };
 
 const flush = (): Promise<void> => new Promise(resolve => setTimeout(resolve, 0));
-
-const rawPlan = (): Record<string, unknown> => ({
-  rows: [
-    {
-      time: '2026-10-23T10:00:00',
-      slot_minute: 600,
-      import_rate: 28.82,
-      export_rate: 18.79,
-      import_rate_adjusted: 31.77,
-      export_rate_adjusted: 17.14,
-      state: 'Demand',
-      state_target: '',
-      state_override: '',
-      state_html: '&rarr;',
-      state_text: '&rarr;',
-      state_color: '#FFFFFF',
-      state2_text: null,
-      state2_color: null,
-      show_limit: '',
-      pv_forecast: 0.06,
-      pv_forecast10: 0.01,
-      pv_forecast_total: 0.06,
-      load_forecast: 0.5,
-      load_forecast10: 0.48,
-      load_forecast_total: 0.5,
-      clipped: 0,
-      rate_color_import: '#F18261',
-      rate_color_export: '#dcdcdc',
-      pv_color: '#FFFFFF',
-      load_color: '#FFFF00',
-      soc_color: '#FFFF00',
-      cost_color: '#FFFFFF',
-      clipped_color: '#FFFFFF',
-      extra_load: 0.04,
-      extra_load_total: 0.04,
-      extra_color: '#FFFF00',
-      soc_percent: 50,
-      soc_change: 0,
-      soc_sym: '&rarr;',
-      cost_change: 0.01,
-      rowspan_state: 0,
-      skip_state_cell: false,
-      rowspan_limit: 0,
-      skip_limit_cell: false,
-      split: false
-    }
-  ],
-  import_cost_threshold: 14.13,
-  export_cost_threshold: 26.49,
-  currency_symbols: ['£', 'p'],
-  soc: 50,
-  soc_max: 100,
-  reserve: 10,
-  time: '2026-10-23T10:00:00',
-  mode: 'Control charge & discharge',
-  plan_debug: false,
-  forecast_minutes: 2880,
-  end_record: 0,
-  end_plan: 0,
-  num_cars: 0,
-  iboost_enable: false,
-  carbon_enable: false,
-  manual_load_value: 0.5,
-  totals: {
-    pv_forecast: 0.06,
-    load_forecast: 0.5,
-    clipped: 0,
-    extra_load: 0.04,
-    soc_percent: 50
-  },
-  timestamp: '2026-10-23T10:00:00+01:00'
-});
 
 const invalidPlan = (): Record<string, unknown> => ({ rows: [] });
 
@@ -172,7 +101,7 @@ describe('plan parse retry', () => {
 
     expect(element.querySelector('.error-card')).not.toBeNull();
 
-    element.hass = hassFor(rawPlan(), 'plan-v2', sendMessagePromise);
+    element.hass = hassFor(sampleRawPlan(), 'plan-v2', sendMessagePromise);
     await flush();
 
     expect(element.querySelector('.error-card')).toBeNull();
@@ -248,8 +177,8 @@ describe('plan parse retry', () => {
     expect(element.querySelector('.error-card')).not.toBeNull();
 
     // The payload is replaced in place, with no new plan version to trigger a parse.
-    (hass.states as Record<string, { attributes: Record<string, unknown> }>)['predbat.plan_html'].attributes.raw = rawPlan();
-    (hass.states as Record<string, { attributes: Record<string, unknown> }>)['predbat.cost_yesterday'].attributes.json = rawPlan();
+    (hass.states as Record<string, { attributes: Record<string, unknown> }>)['predbat.plan_html'].attributes.raw = sampleRawPlan();
+    (hass.states as Record<string, { attributes: Record<string, unknown> }>)['predbat.cost_yesterday'].attributes.json = sampleRawPlan();
 
     element.hass = hass;
 

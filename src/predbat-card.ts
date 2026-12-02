@@ -36,6 +36,9 @@ class PredbatTableCard extends HTMLElement {
   private _failedPlanUpdated: string | null = null;
   private _planRetryTimeout: ReturnType<typeof setTimeout> | null = null;
   private readonly _reportedPlanErrors = new Set<string>();
+  private _restApiStale = false;
+  private _restApiStaleReason: string | null = null;
+  private _staleBanner: HTMLDivElement | null = null;
   private _initialisingRestApi = false;
   private _pruneInProgress = false;
   private readonly _warnedEntities = new Set<string>();
@@ -171,6 +174,11 @@ class PredbatTableCard extends HTMLElement {
 
     const cardOuterContainer = haCardElement();
 
+    const staleBanner = divElement('stale-banner');
+    staleBanner.hidden = true;
+    cardOuterContainer.appendChild(staleBanner);
+    this._staleBanner = staleBanner;
+
     const tableOuterContainer = divElement('table-outer-container');
     cardOuterContainer.appendChild(tableOuterContainer);
 
@@ -251,6 +259,9 @@ class PredbatTableCard extends HTMLElement {
     this._pendingPlanUpdated = null;
     this._failedPlanUpdated = null;
     this._reportedPlanErrors.clear();
+    this._restApiStale = false;
+    this._restApiStaleReason = null;
+    this._staleBanner = null;
     this._planData = null;
   }
 
@@ -279,6 +290,8 @@ class PredbatTableCard extends HTMLElement {
   private _initialiseRestApi(): void {
     if (this._initialisingRestApi) return;
 
+    this._setRestApiStale(false, null);
+
     if (this._predbatRestApiService) {
       this._predbatRestApiService.disconnect();
       this._predbatRestApiService = null;
@@ -297,7 +310,8 @@ class PredbatTableCard extends HTMLElement {
           this._predbatRestApiService = new PredbatRestApiService(
             restApiPort,
             this.setPlanData,
-            () => this._fetchIboostHistory()
+            () => this._fetchIboostHistory(),
+            this._setRestApiStale
           );
         }
 
@@ -517,7 +531,35 @@ class PredbatTableCard extends HTMLElement {
   // TODO - add holiday schedule - set input_number.predbat_holiday_days_left
   // TODO - does force charge work?
   // TODO - doesn't refresh table after plan has been recalculated
+  private _setRestApiStale = (stale: boolean, reason: string | null): void => {
+    this._restApiStale = stale;
+    this._restApiStaleReason = reason;
+
+    this._updateStaleBanner();
+  };
+
+  private _updateStaleBanner(): void {
+    if (this._staleBanner === null) return;
+
+    this._staleBanner.hidden = !this._restApiStale;
+
+    if (!this._restApiStale) {
+      this._staleBanner.textContent = '';
+
+      return;
+    }
+
+    const reason = this._restApiStaleReason === null ? '' : ` (${this._restApiStaleReason})`;
+    const detail = this._planData === null
+      ? 'retrying the REST API'
+      : 'showing the last plan while retrying';
+
+    this._staleBanner.textContent = `Predbat plan data is stale${reason} — ${detail}`;
+  }
+
   private _render(): void {
+    this._updateStaleBanner();
+
     if (this._planStatus === 'failed') {
       this._tableRenderer.renderError('Predbat plan not available');
 

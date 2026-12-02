@@ -346,6 +346,24 @@ export const tableStyles = `
     color: var(--text-primary-color);
   }
 
+  /* REST API stale-data banner */
+  .stale-banner {
+    display: flex;
+    width: 100%;
+    justify-content: center;
+    align-items: center;
+    background: var(--warning-color, #ff9800);
+    color: var(--text-primary-color, #fff);
+    border-radius: 8px;
+    padding: 8px 16px;
+    margin-bottom: 8px;
+    text-align: center;
+  }
+
+  .stale-banner[hidden] {
+    display: none;
+  }
+
   /* Error message card */
   .error-card {
     display: flex;

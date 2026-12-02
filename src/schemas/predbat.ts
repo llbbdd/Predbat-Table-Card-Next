@@ -96,7 +96,7 @@ export const PredbatRawDataSchema = z.object({
   ),
   import_cost_threshold: z.number(),
   export_cost_threshold: z.number(),
-  currency_symbols: z.tuple([z.string(), z.string()]),
+  currency_symbols: z.tuple([z.string(), z.string()]).optional(),
   soc: z.number(),
   soc_max: z.number(),
   reserve: z.number(),

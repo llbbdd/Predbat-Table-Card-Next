@@ -9,6 +9,7 @@ import { Temporal } from '@js-temporal/polyfill';
 export class PredbatData {
   private _plan: Map<string, PredbatRowData | null> | null = null;
   private _totals: Map<string, Partial<Record<ColumnKey, number>>> = new Map();
+  private _currencySymbols: [string, string] = ['£', 'p'];
   private _hasData: Partial<Record<keyof PredbatRowData, boolean>> = {
     'load-column': false,
     'import-column': false,
@@ -28,6 +29,8 @@ export class PredbatData {
 
   public constructor(validatedHistoricPlanData: RawData | null, validatedPlanData: RawData, iboostHistory: Map<string, number> | null = null) {
     this._plan = new Map<string, PredbatRowData>();
+
+    this._currencySymbols = validatedPlanData.currency_symbols ?? ['£', 'p'];
 
     if (validatedHistoricPlanData !== null) {
       this._formatAndAddData(this._plan, validatedHistoricPlanData, iboostHistory);
@@ -53,6 +56,10 @@ export class PredbatData {
 
   public get totals(): Map<string, Partial<Record<ColumnKey, number>>> {
     return this._totals;
+  }
+
+  public get currencySymbols(): [string, string] {
+    return this._currencySymbols;
   }
 
   // Verify plan data, filling missing rows with null

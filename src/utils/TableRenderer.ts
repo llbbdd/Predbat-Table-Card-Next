@@ -384,7 +384,7 @@ export class TableRenderer {
             const value = dayTotals[column];
 
             if (value !== undefined) {
-              cellInner.textContent = formatTotal(column, value);
+              cellInner.textContent = formatTotal(column, value, predbatData.currencySymbols);
               cellInner.classList.add('total-cell');
             }
 

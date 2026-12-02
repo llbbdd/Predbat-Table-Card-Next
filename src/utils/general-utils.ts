@@ -104,11 +104,14 @@ export function cleanAndValidateVersion(version: string | undefined): string | n
   return cleaned;
 }
 
-export function formatTotal(column: string, value: number): string {
-  if (column === 'cost-column' || column === 'total-column') {
-    const pounds = value / 100;
+const defaultCurrencySymbols: readonly [string, string] = ['£', 'p'];
 
-    return pounds < 0 ? `-£${Math.abs(pounds).toFixed(2)}` : `£${pounds.toFixed(2)}`;
+export function formatTotal(column: string, value: number, currencySymbols: readonly [string, string] = defaultCurrencySymbols): string {
+  if (column === 'cost-column' || column === 'total-column') {
+    const amount = value / 100;
+    const symbol = currencySymbols[0];
+
+    return amount < 0 ? `-${symbol}${Math.abs(amount).toFixed(2)}` : `${symbol}${amount.toFixed(2)}`;
   }
 
   return value.toFixed(2);

@@ -1,8 +1,26 @@
 import { describe, it, expect } from '@jest/globals';
-import { cleanAndValidateVersion, convertTimeStampToFriendly, getColourFromScale } from '../../../src/utils/general-utils';
+import { cleanAndValidateVersion, convertTimeStampToFriendly, formatTotal, getColourFromScale } from '../../../src/utils/general-utils';
 import { RawData } from '../../../src/schemas/predbat';
 
 describe('general-utils', () => {
+  describe('formatTotal', () => {
+    it('formats money with the default pound symbol', () => {
+      expect(formatTotal('cost-column', 1234)).toBe('£12.34');
+    });
+
+    it('formats money with the plan currency symbols', () => {
+      expect(formatTotal('cost-column', 1234, ['$', 'c'])).toBe('$12.34');
+    });
+
+    it('keeps the sign in front of the currency symbol', () => {
+      expect(formatTotal('total-column', -1234, ['$', 'c'])).toBe('-$12.34');
+    });
+
+    it('formats non-money columns as a plain number', () => {
+      expect(formatTotal('load-column', 1.234)).toBe('1.23');
+    });
+  });
+
   describe('getColourFromScale', () => {
     const expectValidCssColour = (colour: string): void => {
       const channels = /^rgb\((\d{1,3}), (\d{1,3}), (\d{1,3})\)$/.exec(colour);

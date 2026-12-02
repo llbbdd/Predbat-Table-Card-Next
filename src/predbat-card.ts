@@ -272,6 +272,7 @@ class PredbatTableCard extends HTMLElement {
 
   public setPlanData = (planData: PredbatData): void => {
     this._planData = planData;
+    this._planStatus = 'available';
 
     this._render();
   };
@@ -398,10 +399,13 @@ class PredbatTableCard extends HTMLElement {
     if (planEntityState.state === 'unavailable') return;
 
     const iboostHistory = await this._fetchIboostHistory();
+
+    // REST may have taken over while we waited; its data is authoritative.
+    if (this._restApiAvailable) return;
+
     const predbatData = this._haService.getPredbatData(planEntityId, iboostHistory);
 
     if (predbatData !== null) {
-      this._planStatus = 'available';
       this.setPlanData(predbatData);
       this._lastPlanUpdated = lastUpdated;
 

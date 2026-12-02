@@ -1,8 +1,37 @@
 import { describe, it, expect } from '@jest/globals';
-import { cleanAndValidateVersion, convertTimeStampToFriendly } from '../../../src/utils/general-utils';
+import { cleanAndValidateVersion, convertTimeStampToFriendly, getColourFromScale } from '../../../src/utils/general-utils';
 import { RawData } from '../../../src/schemas/predbat';
 
 describe('general-utils', () => {
+  describe('getColourFromScale', () => {
+    const expectValidCssColour = (colour: string): void => {
+      const channels = /^rgb\((\d{1,3}), (\d{1,3}), (\d{1,3})\)$/.exec(colour);
+
+      if (channels === null) throw new Error(`Not a valid CSS colour: ${colour}`);
+
+      channels.slice(1).forEach((channel) => {
+        expect(Number(channel)).toBeLessThanOrEqual(255);
+      });
+    };
+
+    it('maps a below-zero temperature onto the cold half of the scale', () => {
+      expect(getColourFromScale(-10, 40, '-7', 'redToBlue', true)).toBe('rgb(42, 132, 196)');
+    });
+
+    it('keeps every channel inside the browser range', () => {
+      ['-99', '-10', '-9.9', '-7', '-0.1', '0', '20', '39.9', '40', '99'].forEach((value) => {
+        expectValidCssColour(getColourFromScale(-10, 40, value, 'redToBlue', true));
+      });
+    });
+
+    it('clamps values beyond either end of the scale', () => {
+      expect(getColourFromScale(-10, 40, '-99', 'redToBlue', true)).toBe('rgb(31, 136, 207)');
+      expect(getColourFromScale(-10, 40, '-10', 'redToBlue', true)).toBe('rgb(31, 136, 207)');
+      expect(getColourFromScale(-10, 40, '40', 'redToBlue', true)).toBe('rgb(220, 67, 20)');
+      expect(getColourFromScale(-10, 40, '99', 'redToBlue', true)).toBe('rgb(220, 67, 20)');
+    });
+  });
+
   describe('convertTimeStampToFriendly', () => {
     describe('Valid timestamps', () => {
       it.each([

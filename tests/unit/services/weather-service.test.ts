@@ -57,6 +57,33 @@ describe('empty forecast', () => {
   });
 });
 
+describe('temperature colour', () => {
+  const temperatureColour = (temperature: number, unit: '°C' | '°F'): string => {
+    const service = new WeatherService();
+
+    service.temperatureUnit = { friendly_name: 'Home', temperature_unit: unit };
+
+    (service as unknown as { _forecast: WeatherForecastArray })._forecast = WeatherForecastArraySchema.parse([
+      { condition: 'sunny', datetime: '2026-07-01T12:00:00', temperature, precipitation: 0 }
+    ]);
+
+    const colour = service.getWeatherData(1)?.get('2026-07-01T12:00:00')?.['temp-column']?.colour;
+
+    if (colour === undefined) throw new Error('temperature colour was not produced');
+
+    return colour;
+  };
+
+  it('keeps a below-zero Celsius temperature on the scale', () => {
+    expect(temperatureColour(-7, '°C')).toBe('rgb(42, 132, 196)');
+  });
+
+  it('renders Fahrenheit the same way round as Celsius', () => {
+    expect(temperatureColour(104, '°F')).toBe('rgb(220, 67, 20)');
+    expect(temperatureColour(14, '°F')).toBe('rgb(31, 136, 207)');
+  });
+});
+
 describe('rain column', () => {
   const NOON = '2026-07-01T12:00:00';
 

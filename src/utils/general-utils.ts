@@ -114,6 +114,10 @@ export function formatTotal(column: string, value: number): string {
   return value.toFixed(2);
 }
 
+function clampChannel(channel: number): number {
+  return Math.min(255, Math.max(0, channel));
+}
+
 export function getColourFromScale(scaleMinimum: number, scaleMaximum: number, valueInPence: string, colourScheme: 'redToGreen' | 'redToBlue', reverse = false): string {
   const value = parseFloat(valueInPence);
 
@@ -123,7 +127,8 @@ export function getColourFromScale(scaleMinimum: number, scaleMaximum: number, v
 
   if (value > scaleMinimum) {
     const clamped = Math.min(value, scaleMaximum);
-    const ratio = clamped / scaleMaximum;
+    const range = scaleMaximum - scaleMinimum;
+    const ratio = range > 0 ? (clamped - scaleMinimum) / range : 0;
 
     let r: number, g: number, b: number;
 
@@ -151,7 +156,7 @@ export function getColourFromScale(scaleMinimum: number, scaleMaximum: number, v
       }
     }
 
-    return `rgb(${r}, ${g}, ${b})`;
+    return `rgb(${clampChannel(r)}, ${clampChannel(g)}, ${clampChannel(b)})`;
   }
 
   // Below minimum values

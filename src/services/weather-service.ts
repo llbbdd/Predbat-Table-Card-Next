@@ -60,7 +60,7 @@ export class WeatherService {
 
       const weatherColour = tempUnit === '°C'
         ? getColourFromScale(-10, 40, temp, 'redToBlue', true)
-        : getColourFromScale(14, 104, temp, 'redToBlue');
+        : getColourFromScale(14, 104, temp, 'redToBlue', true);
 
       const rainChance = item.precipitation_probability;
 

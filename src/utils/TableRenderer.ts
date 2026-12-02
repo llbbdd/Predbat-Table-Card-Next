@@ -18,6 +18,7 @@ export class TableRenderer {
   private _callSelectOptionService: ((entityId: string, value: string) => Promise<void>) | null = null;
   private _callInputTextSetService: ((entityId: string, value: string) => Promise<void>) | null = null;
   private _state: Record<string, HassEntity | undefined> | null = null;
+  private readonly _modalClosers = new Map<string, () => void>();
 
   // Column groupings - defined once here
   private readonly _columnGroups = {
@@ -427,6 +428,10 @@ export class TableRenderer {
     });
   }
 
+  public closeModals = (): void => {
+    for (const closeModal of [...this._modalClosers.values()]) closeModal();
+  };
+
   public renderError = (message: string): void => {
     if (this._container === null) return;
     this._container.replaceChildren(errorCard(message, this._configManager.config));
@@ -556,8 +561,11 @@ export class TableRenderer {
     timeForSelectOverride: string,
     fromPopup: boolean
   ): void {
+    const isDetached = (): boolean => !iconEl.isConnected;
+
     if (key === 'soc') {
       iconEl.addEventListener('click', async () => {
+        if (isDetached()) return;
         if (this._callSelectOptionService === null) throw new Error('this._callSelectOptionService is null');
 
         const tempEntity = this._getState(entityName);
@@ -589,11 +597,14 @@ export class TableRenderer {
     }
     else if (key === 'load_adjust') {
       iconEl.addEventListener('click', () => {
+        if (isDetached()) return;
+
         void this._handleIboostOverrideClick(timeForSelectOverride, fromPopup);
       });
     }
     else {
       iconEl.addEventListener('click', async () => {
+        if (isDetached()) return;
         if (this._callSelectOptionService === null) throw new Error('this._callSelectOptionService is null');
 
         const tempEntity = this._getState(entityName);
@@ -672,21 +683,14 @@ export class TableRenderer {
   private _closePopupIfOpen(fromPopup: boolean): void {
     if (!fromPopup) return;
 
-    const closeButton = document.querySelector('#override-modal-overlay #modal-close-btn');
-
-    if (closeButton instanceof HTMLElement) {
-      closeButton.click();
-    }
-    else {
-      const overlay = document.querySelector('#override-modal-overlay');
-
-      if (overlay) overlay.remove();
-    }
+    this._modalClosers.get('override-modal-overlay')?.();
   }
 
   private _createPopUpForSoCOverride(socValue: string, entityName: string, timeForSelectOverride: string): void {
     this._openModal('soc-override-modal-overlay', (closeModal) => {
+      let saveButton: HTMLButtonElement | null = null;
       const clickHandler = async (): Promise<void> => {
+        if (saveButton?.isConnected !== true) return;
         if (this._callInputNumberSetService === null) throw new Error('this._callInputNumberSetService is null');
         if (this._callSelectOptionService === null) throw new Error('this._callSelectOptionService is null');
 
@@ -722,7 +726,7 @@ export class TableRenderer {
       const closeButtonIcon = modalCloseIcon(closeModal);
       const socOverideInputOuter = divElement('socOverideInputOuter');
       const socOverideInput = numberInputElement('predbat-soc-target-input', 'predbat_soc_target', socValue, 'socOverideInput', 0, 100, 1);
-      const saveButton = buttonElement('soc-override-save-btn', 'socOverideSaveButton', 'Override', clickHandler);
+      saveButton = buttonElement('soc-override-save-btn', 'socOverideSaveButton', 'Override', clickHandler);
 
       modalBox.appendChild(modalTitle);
       modalTitle.appendChild(modalTitleText);
@@ -794,6 +798,8 @@ export class TableRenderer {
       overlay.remove();
 
       if (escHandler) document.removeEventListener('keydown', escHandler);
+
+      if (this._modalClosers.get(overlayId) === closeModal) this._modalClosers.delete(overlayId);
     };
 
     const modalBox = buildModalBox(closeModal);
@@ -811,6 +817,8 @@ export class TableRenderer {
       if (e.target === overlay) closeModal();
     });
     document.addEventListener('keydown', escHandler);
+
+    this._modalClosers.set(overlayId, closeModal);
 
     return { overlay, closeModal };
   }

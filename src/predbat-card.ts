@@ -239,6 +239,7 @@ class PredbatTableCard extends HTMLElement {
   // * Lifecycle - Card component removed from DOM
   public async disconnectedCallback(): Promise<void> {
     this._connected = false;
+    this._tableRenderer.closeModals();
 
     if (this._weatherService.subscribed) {
       await this._weatherService.unsubscribe();

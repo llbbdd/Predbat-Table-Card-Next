@@ -71,6 +71,6 @@ export const sampleRawPlan = (time = '2026-10-23T10:00:00'): Record<string, unkn
       extra_load: 0.04,
       soc_percent: 50
     },
-    timestamp: '2026-10-23T10:00:00+01:00'
+    timestamp: time
   };
 };

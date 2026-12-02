@@ -29,6 +29,7 @@ const planAt = (soc: number): Record<string, unknown> => {
   const rows = plan.rows as Array<Record<string, unknown>>;
 
   rows[0].soc_percent = soc;
+  plan.timestamp = `plan-${soc}`;
 
   return plan;
 };

@@ -10,6 +10,7 @@ export class PredbatData {
   private _plan: Map<string, PredbatRowData | null> | null = null;
   private _totals: Map<string, Partial<Record<ColumnKey, number>>> = new Map();
   private _currencySymbols: [string, string] = ['£', 'p'];
+  private _timestamp = '';
   private _hasData: Partial<Record<keyof PredbatRowData, boolean>> = {
     'load-column': false,
     'import-column': false,
@@ -31,6 +32,7 @@ export class PredbatData {
     this._plan = new Map<string, PredbatRowData>();
 
     this._currencySymbols = validatedPlanData.currency_symbols ?? ['£', 'p'];
+    this._timestamp = validatedPlanData.timestamp;
 
     if (validatedHistoricPlanData !== null) {
       this._formatAndAddData(this._plan, validatedHistoricPlanData, iboostHistory);
@@ -60,6 +62,10 @@ export class PredbatData {
 
   public get currencySymbols(): [string, string] {
     return this._currencySymbols;
+  }
+
+  public get timestamp(): string {
+    return this._timestamp;
   }
 
   // Verify plan data, filling missing rows with null

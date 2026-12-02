@@ -102,17 +102,17 @@ class PredbatTableCard extends HTMLElement {
         logger.warn(`_pruneIboostPastSlotsIfNeeded failed: ${message}`, error);
       });
 
-    // Render on reactive state changes
+    // Render on override changes; the generating spinner only needs its icon updated
     const currentOverrideState = this._getOverrideStateString();
+    const generatingPlan = this._haService.generatingPlan;
+    const overridesChanged = currentOverrideState !== this._reactiveDataState.overrides;
+    const generatingChanged = generatingPlan !== this._reactiveDataState.generatingPlan;
 
-    if (currentOverrideState !== this._reactiveDataState.overrides || this._haService.generatingPlan !== this._reactiveDataState.generatingPlan) {
-      this._reactiveDataState.overrides = currentOverrideState;
-      this._reactiveDataState.generatingPlan = this._haService.generatingPlan;
+    this._reactiveDataState.overrides = currentOverrideState;
+    this._reactiveDataState.generatingPlan = generatingPlan;
 
-      toggleGeneratingPlan(this, this._haService.generatingPlan);
-
-      this._render();
-    }
+    if (generatingChanged) toggleGeneratingPlan(this, generatingPlan);
+    if (overridesChanged) this._render();
 
     // Refresh whenever Predbat publishes a new plan version. The state path parses
     // the plan entity directly; the REST path asks the poller for an immediate fetch.
@@ -231,10 +231,10 @@ class PredbatTableCard extends HTMLElement {
 
     this._tableRenderer.container = tableOuterContainer;
     this._tableRenderer.onUpdate = (): void => {
-      if (this._predbatRestApiService) this._render();
+      if (this._connected) this._render();
     };
     this._weatherService.onUpdate = (): void => {
-      if (this._predbatRestApiService) this._render();
+      if (this._connected) this._render();
     };
 
     this._initialiseRestApi();
@@ -286,8 +286,13 @@ class PredbatTableCard extends HTMLElement {
   }
 
   public setPlanData = (planData: PredbatData): void => {
+    const samePlan = this._planData !== null && planData.timestamp === this._planData.timestamp;
+    const statusChanged = this._planStatus !== 'available';
+
     this._planData = planData;
     this._planStatus = 'available';
+
+    if (samePlan && !statusChanged) return;
 
     this._render();
   };
@@ -531,8 +536,6 @@ class PredbatTableCard extends HTMLElement {
       this.setPlanData(predbatData);
       this._lastPlanUpdated = lastUpdated;
       this._failedPlanUpdated = null;
-
-      this._render();
     }
   }
 

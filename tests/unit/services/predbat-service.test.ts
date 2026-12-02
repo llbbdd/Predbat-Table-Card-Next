@@ -36,6 +36,52 @@ afterEach(() => {
 });
 
 describe('PredbatRestApiService polling', () => {
+  it('fetches immediately when asked to refresh', async () => {
+    fetchMock.mockResolvedValue(okResponse());
+
+    const service = new PredbatRestApiService(5052, jest.fn(), async () => null);
+
+    await advance(0);
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    service.refreshNow();
+    await advance(0);
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    service.disconnect();
+  });
+
+  it('coalesces refresh requests while a fetch is in flight', async () => {
+    let resolveFirst: (response: unknown) => void = () => {};
+    const firstResponse = new Promise<unknown>((resolve) => {
+      resolveFirst = resolve;
+    });
+
+    fetchMock
+      .mockReturnValueOnce(firstResponse)
+      .mockResolvedValue(okResponse());
+
+    const service = new PredbatRestApiService(5052, jest.fn(), async () => null);
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    service.refreshNow();
+    service.refreshNow();
+
+    resolveFirst(okResponse());
+    await advance(0);
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    await advance(0);
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    service.disconnect();
+  });
+
   it('backs off to one request per minute after three consecutive failures', async () => {
     fetchMock.mockRejectedValue(new TypeError('Failed to fetch'));
 

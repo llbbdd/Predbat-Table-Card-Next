@@ -50,6 +50,7 @@ export class PredbatRestApiService {
   private _nextRequestAt = 0;
   private _isStale = false;
   private _hasBeenDisposed = false;
+  private _refreshPending = false;
 
   private _isDisposed(): boolean {
     return this._hasBeenDisposed;
@@ -66,6 +67,20 @@ export class PredbatRestApiService {
     this._iboostHistoryProvider = iboostHistoryProvider;
     this._statusCallback = statusCallback;
     this._startPolling();
+  }
+
+  public refreshNow(): void {
+    if (this._isDisposed()) return;
+    if (Date.now() < this._nextRequestAt) return;
+
+    if (this._fetchInProgress) {
+      // Fold this request into the next fetch rather than stacking them.
+      this._refreshPending = true;
+
+      return;
+    }
+
+    void this._fetchData();
   }
 
   private _startPolling(): void {
@@ -154,6 +169,11 @@ export class PredbatRestApiService {
     }
     finally {
       this._fetchInProgress = false;
+
+      if (this._refreshPending) {
+        this._refreshPending = false;
+        this.refreshNow();
+      }
     }
   }
 
@@ -337,5 +357,6 @@ export class PredbatRestApiService {
     this._statusCallback = null;
     this._isAvailable = false;
     this._isStale = false;
+    this._refreshPending = false;
   }
 }

@@ -29,6 +29,7 @@ class PredbatTableCard extends HTMLElement {
   private _planStatus: PlanStatus = 'waiting';
   private _restApiAvailable = false;
   private _lastPlanUpdated: string | null = null;
+  private _lastRestPlanUpdated: string | null = null;
   private _connected = true;
   private _planParseInProgress = false;
   private _inFlightPlanUpdated: string | null = null;
@@ -113,19 +114,25 @@ class PredbatTableCard extends HTMLElement {
       this._render();
     }
 
-    // Get data from state if no REST API is available
-    if (!this._restApiAvailable) {
-      const planEntityState = hass.states[this._configManager.planEntity];
+    // Refresh whenever Predbat publishes a new plan version. The state path parses
+    // the plan entity directly; the REST path asks the poller for an immediate fetch.
+    const planEntityState = hass.states[this._configManager.planEntity];
 
-      if (planEntityState === undefined) {
-        if (this._planStatus !== 'failed') {
-          this._planStatus = 'failed';
-          this._render();
-        }
+    if (planEntityState === undefined) {
+      if (!this._restApiAvailable && this._planStatus !== 'failed') {
+        this._planStatus = 'failed';
+        this._render();
       }
-      else if (planEntityState.last_updated !== this._lastPlanUpdated) {
-        this._requestPlanParse(planEntityState.last_updated);
+    }
+    else if (this._restApiAvailable) {
+      if (planEntityState.last_updated !== this._lastRestPlanUpdated) {
+        this._lastRestPlanUpdated = planEntityState.last_updated;
+
+        this._predbatRestApiService?.refreshNow();
       }
+    }
+    else if (planEntityState.last_updated !== this._lastPlanUpdated) {
+      this._requestPlanParse(planEntityState.last_updated);
     }
   }
 
@@ -253,6 +260,7 @@ class PredbatTableCard extends HTMLElement {
 
     this._clearPlanRetry();
     this._lastPlanUpdated = null;
+    this._lastRestPlanUpdated = null;
     this._pendingPlanUpdated = null;
     this._failedPlanUpdated = null;
     this._reportedPlanErrors.clear();
@@ -303,6 +311,10 @@ class PredbatTableCard extends HTMLElement {
 
         if (restApiAvailable) {
           this._clearPlanRetry();
+
+          const planEntityState = this._haService.getStateIfPresent(this._configManager.planEntity);
+
+          this._lastRestPlanUpdated = planEntityState?.last_updated ?? null;
 
           this._predbatRestApiService = new PredbatRestApiService(
             restApiPort,
@@ -527,7 +539,6 @@ class PredbatTableCard extends HTMLElement {
   // TODO - adjust select.predbat_mode (Control Charge, Control Charge & Discharge, Demand, etc)
   // TODO - add holiday schedule - set input_number.predbat_holiday_days_left
   // TODO - does force charge work?
-  // TODO - doesn't refresh table after plan has been recalculated
   private _setRestApiStale = (stale: boolean, reason: string | null): void => {
     this._restApiStale = stale;
     this._restApiStaleReason = reason;
